@@ -41,7 +41,8 @@ h1{font-size:1.12rem;line-height:1.3;font-weight:600;margin:0 0 3px;letter-spaci
 .grid button small{display:block;font-size:.63rem;color:var(--muted)}
 .grid button[aria-pressed="true"],.yrs button[aria-pressed="true"]{background:var(--btn-on);color:var(--btn-on-ink);border-color:var(--btn-on);font-weight:600}
 .grid button[aria-pressed="true"] small{color:inherit;opacity:.75}
-.yrs{display:grid;grid-template-columns:repeat(4,1fr);gap:4px}
+.yrs{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}
+.yrs+.lab{margin-top:6px}
 .yrs button{font-variant-numeric:tabular-nums}
 #q{width:100%;font:inherit;font-size:.84rem;padding:7px 8px;border:1px solid var(--edge);border-radius:8px;background:var(--btn);color:var(--ink)}
 button:focus-visible,#q:focus-visible{outline:2px solid #C0622D;outline-offset:1px}
@@ -52,7 +53,7 @@ button:focus-visible,#q:focus-visible{outline:2px solid #C0622D;outline-offset:1
 .keys{display:flex;flex-wrap:wrap;gap:4px 12px;font-size:.7rem;color:var(--muted);margin-top:6px}
 .keys span{display:inline-flex;align-items:center;gap:5px}
 .sw{display:inline-block;width:11px;height:11px;border-radius:2px}.ln{display:inline-block;width:18px;height:0}
-.views{display:flex;gap:4px;margin-top:8px;flex-wrap:wrap}
+.views{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin-top:8px}
 .views button,.toggle,.rtoggle{font:inherit;font-size:.74rem;padding:4px 8px;border-radius:7px;border:1px solid var(--edge);background:var(--btn);color:var(--ink);cursor:pointer}
 .toggle,.rtoggle{display:none;font-size:.76rem;padding:5px 10px;white-space:nowrap}
 #read{right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 14px);padding:13px 16px;width:min(320px,calc(100vw - 28px))}
@@ -94,9 +95,9 @@ button:focus-visible,#q:focus-visible{outline:2px solid #C0622D;outline-offset:1
     <p class="sub">30세 이상 인구 가운데 대학·대학원을 졸업한 사람이 어디에 사는지 읍면동별로 보여 줘요. 2015·2020·2025년 모두 2025년 행정동 경계 기준이에요.</p>
     <div class="row"><input id="q" list="dongs" placeholder="동 이름으로 찾기 (예: 대치2동)" autocomplete="off" aria-label="동 이름으로 찾기"><datalist id="dongs"></datalist></div>
     <div class="row"><p class="lab">지표</p><div class="grid" id="var"></div></div>
-    <div class="row"><p class="lab">연도</p><div class="yrs" id="years"></div><p class="def" id="note"></p></div>
+    <div class="row"><p class="lab">연도</p><div class="yrs" id="years"></div><p class="lab">기간 변화</p><div class="yrs" id="pers"></div><p class="def" id="note"></p></div>
     <div class="views" role="group" aria-label="보기 범위">
-      <button data-v="all">전국</button><button data-v="metro">수도권</button><button data-v="busan">부산·울산</button><button data-v="daegu">대구</button><button data-v="daejeon">대전·세종</button><button data-v="gwangju">광주</button><button data-v="jeju">제주</button>
+      <button data-v="all">전국</button><button data-v="metro">수도권</button><button data-v="busan">부산·울산</button><button data-v="daegu">대구</button><button data-v="daejeon">대전·세종</button><button data-v="gwangju">광주·제주</button>
     </div>
   </div>
   <div id="legend"></div>
@@ -119,36 +120,43 @@ const VARS=[{k:'shr_bap',n:'대졸자 비중',s:'대졸자 ÷ 30세 이상 인�
             {k:'shr2_bap',n:'전국 대졸자 중 비중',s:'동 대졸자 ÷ 전국 대졸자'},{k:'shr2_map',n:'전국 대학원졸 중 비중',s:'동 대학원졸 ÷ 전국 대학원졸'}];
 const VN={shr_bap:'대졸자 비중',shr_map:'대학원졸업자 비중',shr2_bap:'전국 대졸자 중 이 동 비중',shr2_map:'전국 대학원졸업자 중 이 동 비중'};
 // ---------- 상태 (첫 화면: 2025년 · 대졸자 비중)
+// 기간: 이웃한 두 연도마다 하나 + 처음 → 끝 (예: 2015-2020, 2020-2025, 2015-2025)
+const PER=d3.range(NY-1).map(k=>[k,k+1]).concat(NY>2?[[0,NY-1]]:[]), pid=([a,b])=>`${Y[a]}-${Y[b]}`;
 const S={v:'shr_bap',y:Y[NY-1],pin:-1};
-{ const h=new URLSearchParams(location.hash.slice(1)); if(VN[h.get('v')]) S.v=h.get('v'); if(h.get('y')==='chg') S.y='chg'; else if(Y.includes(+h.get('y'))) S.y=+h.get('y'); }
-const isChg=()=>S.y==='chg', is2=()=>S.v.startsWith('shr2');
+{ const h=new URLSearchParams(location.hash.slice(1)), y=h.get('y'); if(VN[h.get('v')]) S.v=h.get('v');
+  if(y==='chg') S.y=pid([0,NY-1]); else if(PER.some(p=>pid(p)===y)) S.y=y; else if(Y.includes(+y)) S.y=+y; }
+const isChg=()=>typeof S.y==='string', is2=()=>S.v.startsWith('shr2');
+const per=()=>PER.find(p=>pid(p)===S.y);
 const val=(yi,i,k=S.v)=>D.v[k][yi][i];
-const cur=i=>{ if(isChg()){ const a=val(0,i), b=val(NY-1,i); return a==null||b==null? null : b-a; } return val(Y.indexOf(S.y),i); };
+const cur=i=>{ if(isChg()){ const [ya,yb]=per(), a=val(ya,i), b=val(yb,i); return a==null||b==null? null : b-a; } return val(Y.indexOf(S.y),i); };
 // ---------- 숫자 표기: 동 비중은 소수 1자리, 전국 대비 비중은 3자리
 const dec=()=> is2()? 3 : 1;
 const pct=(v,k=S.v)=> v==null? '—' : v.toFixed(k.startsWith('shr2')?3:1)+'%';
 const pp=v=> (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(dec())+'%p';
 const fmt=v=> isChg()? pp(v) : pct(v);
 const nice=v=>{ if(v<=0) return 0; const p=Math.pow(10,Math.floor(Math.log10(v))-1); return +(Math.round(v/p)*p).toPrecision(2); };
-// ---------- 색: 한 해 값은 연두 → 짙은 녹색(세 연도를 모아 분위수, 연도가 달라도 같은 기준), 변화는 빨강(감소) → 노랑 → 초록(증가)
-// 색 묶음: [한 해 값(옅은 → 진한 7단계), 변화(감소 → 0 → 증가 7단계)]. 주소에 #p=이름 을 붙이면 바꿔 볼 수 있어요.
+// ---------- 색: 한 해 값은 Viridis(노랑 → 보라), 세 연도를 모은 분위수라 연도가 달라도 같은 기준. 변화는 주황(감소) → 흰색 → 보라(증가)
+// 색 단계 수: 기본 9단계, 주소에 #n=7 또는 #n=11 을 붙이면 바꿀 수 있어요. 다른 색 묶음은 #p=이름 (green, ylgnbu, pubu, rdpu, econ).
 const PALS={
-  green:  [["#E9F1D4","#CFE0B5","#93C393","#4E9F7F","#1F7A6B","#0B5C55","#063A36"], ["#D73027","#FC8D59","#FEE08B","#FFFFBF","#D9EF8B","#91CF60","#1A9850"]],
-  ylgnbu: [["#EDF8B1","#C7E9B4","#7FCDBB","#41B6C4","#1D91C0","#225EA8","#0C2C84"], ["#8C510A","#D8B365","#F6E8C3","#F5F5F5","#C7EAE5","#5AB4AC","#01665E"]],
-  viridis:[["#FDE725","#90D743","#35B779","#21918C","#31688E","#443983","#440154"], ["#B35806","#F1A340","#FEE0B6","#F7F7F7","#D8DAEB","#998EC3","#542788"]],
-  pubu:   [["#ECE7F2","#D0D1E6","#A6BDDB","#74A9CF","#3690C0","#0570B0","#034E7B"], ["#B2182B","#EF8A62","#FDDBC7","#F7F7F7","#D1E5F0","#67A9CF","#2166AC"]],
-  rdpu:   [["#FDE0DD","#FCC5C0","#FA9FB5","#F768A1","#DD3497","#AE017E","#7A0177"], ["#4D9221","#A1D76A","#E6F5D0","#F7F7F7","#FDE0EF","#E9A3C9","#C51B7D"]],
-  econ:   [["#E6EEF4","#C1D7E6","#82C0E9","#4FA3CF","#008BBC","#3E647D","#1A476F"], ["#90353B","#C0807F","#E8CFCB","#F2F2EE","#BDD5D0","#6E9E95","#2D6D66"]]};
-const PK=(new URLSearchParams(location.hash.slice(1))).get('p'); const [PAL,DIV]=PALS[PK]||PALS.viridis;
+  viridis:[t=>d3.interpolateViridis(1-t), t=>d3.interpolatePuOr(1-t)],
+  green:  [d3.interpolateRgbBasis(["#E9F1D4","#CFE0B5","#93C393","#4E9F7F","#1F7A6B","#0B5C55","#063A36"]), d3.interpolateRdYlGn],
+  ylgnbu: [d3.interpolateYlGnBu, d3.interpolateBrBG],
+  pubu:   [d3.interpolatePuBu, d3.interpolateRdBu],
+  rdpu:   [d3.interpolateRdPu, t=>d3.interpolatePiYG(1-t)],
+  econ:   [d3.interpolateRgbBasis(["#E6EEF4","#C1D7E6","#82C0E9","#4FA3CF","#008BBC","#3E647D","#1A476F"]), d3.interpolateRgbBasis(["#90353B","#C0807F","#E8CFCB","#F2F2EE","#BDD5D0","#6E9E95","#2D6D66"])]};
+const HP=new URLSearchParams(location.hash.slice(1)), PK=HP.get('p'), NK=[7,9,11].includes(+HP.get('n'))? +HP.get('n') : 9;
+const [IL,ID]=PALS[PK]||PALS.viridis, PAL=d3.quantize(IL,NK);
 let BR=[],COLS=[];
 function scale(){ const a=[];
   if(isChg()){ for(let i=0;i<N;i++){ const d=cur(i); if(d!=null&&d!==0) a.push(Math.abs(d)); } a.sort((x,y)=>x-y);
-    const q=p=>a.length? a[Math.min(a.length-1,Math.floor(p*(a.length-1)))] : 1; const b1=nice(q(.3))||1e-3, b2=Math.max(nice(q(.7)),b1*1.5), b3=Math.max(nice(q(.94)),b2*1.5);
-    BR=[-b3,-b2,-b1,b1,b2,b3]; COLS=DIV; return; }
+    // 늘고 준 크기(절댓값)의 30% ~ 94% 위치를 고르게 나눠 경계로 쓰고, 0을 가운데 두고 양쪽에 똑같이 써요
+    const m=(NK-1)/2, q=p=>a.length? a[Math.min(a.length-1,Math.floor(p*(a.length-1)))] : 1, b=[];
+    for(let j=0;j<m;j++){ const p=.3+(.94-.3)*j/(m-1); let v=nice(q(p))||1e-3; if(b.length&&v<=b[b.length-1]*1.15) v=nice(b[b.length-1]*1.25); b.push(v); }
+    BR=b.slice().reverse().map(v=>-v).concat(b); COLS=d3.quantize(ID,NK); return; }
   for(let yi=0;yi<NY;yi++) for(let i=0;i<N;i++){ const v=val(yi,i); if(v!=null&&v>0) a.push(v); } a.sort((x,y)=>x-y);
-  const o=[]; if(a.length) for(const p of [.15,.3,.45,.6,.75,.9]){ const b=nice(a[Math.floor(p*(a.length-1))]); if(b>a[0]&&(!o.length||b>o[o.length-1])) o.push(b); }
-  BR=o; COLS=PAL.slice(PAL.length-o.length-1); }
-const klass=v=>{ if(isChg()) return v<=BR[0]?0:v<=BR[1]?1:v<=BR[2]?2:v<BR[3]?3:v<BR[4]?4:v<BR[5]?5:6; let k=0; while(k<BR.length&&v>=BR[k]) k++; return k; };
+  const o=[]; if(a.length) for(let k=1;k<NK;k++){ const b=nice(a[Math.floor(k/NK*(a.length-1))]); if(b>a[0]&&(!o.length||b>o[o.length-1])) o.push(b); }
+  BR=o; COLS=d3.quantize(IL,o.length+1); }
+const klass=v=>{ let k=0; while(k<BR.length&&(BR[k]<0? v>BR[k] : v>=BR[k])) k++; return k; };
 const fill=i=>{ const v=cur(i); return v==null? 'var(--out)' : COLS[klass(v)]; };
 // ---------- 지도
 const svg=d3.select("#map"), g=svg.append("g"), obj=BND.objects.dong;
@@ -172,7 +180,7 @@ function size(){ const r=svg.node().getBoundingClientRect(); if(r.width<50||r.he
   svg.call(zoom.transform,d3.zoomIdentity); }
 function toBounds(b,dur){ const [[x0,y0],[x1,y1]]=b, k=Math.min(60,0.85/Math.max((x1-x0)/(Wc-left),(y1-y0)/Hc));
   svg.transition().duration(reduce?0:dur).call(zoom.transform,d3.zoomIdentity.translate(left+(Wc-left)/2,Hc/2).scale(k).translate(-(x0+x1)/2,-(y0+y1)/2)); }
-const VIEW={metro:[[126.35,36.9],[127.85,38.05]],busan:[[128.3,34.9],[129.6,35.75]],daegu:[[128.25,35.6],[129.0,36.2]],daejeon:[[126.9,36.1],[127.7,36.75]],gwangju:[[126.6,34.95],[127.15,35.35]],jeju:[[126.1,33.1],[127.0,33.6]]};
+const VIEW={metro:[[126.35,36.9],[127.85,38.05]],busan:[[128.3,34.9],[129.6,35.75]],daegu:[[128.25,35.6],[129.0,36.2]],daejeon:[[126.9,36.1],[127.7,36.75]],gwangju:[[126.1,33.15],[127.25,35.35]]};
 // 경위도 → EPSG:5179 (보기 범위용 근사 변환: GRS80 횡메르카토르, 중앙경선 127.5°, 원점 위도 38°, 가산 1,000,000 / 2,000,000)
 function tm(lon,lat){ const a=6378137,f=1/298.257222101,e2=f*(2-f),k0=0.9996,l0=127.5*Math.PI/180,p0=38*Math.PI/180,ph=lat*Math.PI/180,l=lon*Math.PI/180;
   const n=a/Math.sqrt(1-e2*Math.sin(ph)**2), t=Math.tan(ph)**2, c=e2/(1-e2)*Math.cos(ph)**2, A=(l-l0)*Math.cos(ph);
@@ -182,33 +190,33 @@ const boxB=b=>{ const [x0,y0]=proj(tm(...b[0])), [x1,y1]=proj(tm(...b[1])); retu
 new ResizeObserver(size).observe(svg.node()); size();
 // ---------- 그리기
 function draw(){ scale(); dongs.attr("fill",d=>d.i<0?'var(--out)':fill(d.i)); legend(); buttons(); show();
-  document.getElementById('cur').textContent=`${VN[S.v]} · ${yname()}`; history.replaceState(null,"",`#v=${S.v}&y=${S.y}${PK&&PALS[PK]?"&p="+PK:""}`); }
-const yname=()=> isChg()? `${Y[0]}→${Y[NY-1]}년 변화` : S.y+'년';
-function legend(){ const L=d3.select("#legend").html(""), n=COLS.length, tk=[""].concat(BR.map(b=> isChg()? pp(b) : pct(b)));
+  document.getElementById('cur').textContent=`${VN[S.v]} · ${yname()}`; history.replaceState(null,"",`#v=${S.v}&y=${S.y}${PK&&PALS[PK]?"&p="+PK:""}${NK!==9?"&n="+NK:""}`); }
+const yname=()=> isChg()? `${Y[per()[0]]}→${Y[per()[1]]}년 변화` : S.y+'년';
+function legend(){ const L=d3.select("#legend").html(""), n=COLS.length, tk=[""].concat(BR.map(b=>(isChg()&&b>0?'+':b<0?'−':'')+(+Math.abs(b).toPrecision(2))));
   L.append("div").attr("class","bar").style("grid-template-columns",`repeat(${n},1fr)`).selectAll("span").data(COLS).join("span").style("background",c=>c);
   L.append("div").attr("class","ticks").style("grid-template-columns",`repeat(${n},1fr)`).selectAll("span").data(tk).join("span").text(t=>t);
-  const unit= isChg()? `${Y[0]}→${Y[NY-1]}년 변화(%p)` : (is2()? '전국 대비 비중(%)' : '30세 이상 인구 중 비중(%)');
+  const unit= isChg()? `${yname()}(%p)` : (is2()? '전국 대비 비중(%)' : '30세 이상 인구 중 비중(%)');
   L.append("div").attr("class","keys").html(`<span>${unit}</span><span><i class="sw" style="background:var(--out)"></i>자료 없음</span><span><i class="ln" style="border-top:1.4px solid var(--sido)"></i>시도</span><span><i class="ln" style="border-top:1px solid var(--sgg)"></i>시군구</span>`); }
 function summary(){ const R=d3.select("#readc"), vs=[]; let best=-1,bv=-Infinity,inc=0,dec_=0;
   for(let i=0;i<N;i++){ const v=cur(i); if(v==null) continue; vs.push(v); if(v>bv){ bv=v; best=i; } if(v>0) inc++; else if(v<0) dec_++; }
   vs.sort((a,b)=>a-b); const med=vs.length? vs[Math.floor(vs.length/2)] : 0, nat=y=>D.nat[String(y)][S.v];
   const where=`전국 · ${yname()}`;
   let big, st;
-  if(isChg()){ big= is2()? pp(med)+'<small> (동 중앙값)</small>' : pp(nat(Y[NY-1])-nat(Y[0]));
+  if(isChg()){ const [ya,yb]=per(), on=k=>k===ya||k===yb?'on':''; big= is2()? pp(med)+'<small> (동 중앙값)</small>' : pp(nat(Y[yb])-nat(Y[ya]));
     st= is2()? `<dt>늘어난 동</dt><dd>${inc.toLocaleString()}곳</dd><dt>줄어든 동</dt><dd>${dec_.toLocaleString()}곳</dd>`
-             : Y.map(y=>`<dt>${y}년 전국</dt><dd>${pct(nat(y))}</dd>`).join('')+`<dt>늘어난 동</dt><dd>${inc.toLocaleString()}곳</dd>`; }
+             : Y.map((y,k)=>`<dt class="${on(k)}">${y}년 전국</dt><dd class="${on(k)}">${pct(nat(y))}</dd>`).join('')+`<dt>늘어난 동</dt><dd>${inc.toLocaleString()}곳</dd><dt>줄어든 동</dt><dd>${dec_.toLocaleString()}곳</dd>`; }
   else { big= is2()? pct(med)+'<small> (동 중앙값)</small>' : pct(nat(S.y));
     st=(is2()? '' : Y.map(y=>`<dt class="${y===S.y?'on':''}">${y}년 전국</dt><dd class="${y===S.y?'on':''}">${pct(nat(y))}</dd>`).join(''))+`<dt>가장 높은 동</dt><dd>${pct(bv)}</dd><dt></dt><dd>${best>=0?D.g[best]+' '+D.n[best]:''}</dd>`; }
   R.html(`<p class="name">${VN[S.v]}</p><p class="where">${where}</p><p class="big">${big}</p><dl class="stats">${st}</dl>
     <p class="how">동에 마우스를 올리거나 누르면 그 동의 네 지표와 연도별 변화가 나와요. 전국 값은 동별 비중에서 인원을 되살려 합친 값이에요.</p>`); }
-function dong(i){ const R=d3.select("#readc"), v=cur(i), yi=isChg()? NY-1 : Y.indexOf(S.y), ser=Y.map((y,k)=>val(k,i)), mx=Math.max(1e-9,...ser.map(x=>x||0));
+function dong(i){ const R=d3.select("#readc"), v=cur(i), P=isChg()? per() : null, yi=isChg()? P[1] : Y.indexOf(S.y), ser=Y.map((y,k)=>val(k,i)), mx=Math.max(1e-9,...ser.map(x=>x||0));
   const head=`<p class="name">${D.n[i]}</p><p class="where">${D.s[i]} ${D.g[i]}</p>`;
   if(v==null){ R.html(head+`<p class="big">—</p><p class="how">${val(yi,i)==null&&ser.some(x=>x!=null)? '이 해에는 아직 사람이 살지 않던 곳(신도시)이라 값이 없어요.' : '사람이 살지 않는 동이라 값이 없어요.'}</p>`); return; }
   const big= isChg()? pp(v) : pct(v);
   const rows=VARS.map(o=>`<dt class="${o.k===S.v?'on':''}">${o.n}</dt><dd class="${o.k===S.v?'on':''}">${pct(val(yi,i,o.k),o.k)}</dd>`).join('');
-  const on=k=> isChg()? (k===0||k===NY-1) : Y[k]===S.y;
-  R.html(head+`<p class="big">${big}</p><dl class="stats">${isChg()?`<dt>${Y[0]} → ${Y[NY-1]}년</dt><dd>${pct(ser[0])} → ${pct(ser[NY-1])}</dd>`:''}${rows}</dl>
-    <div class="spark" role="img" aria-label="연도별 ${VN[S.v]}">${ser.map((x,k)=>`<i style="height:${Math.max(2,(x||0)/mx*100)}%;background:${on(k)?PAL[5]:PAL[2]}" title="${Y[k]}년 ${pct(x)}"></i>`).join('')}</div>
+  const on=k=> isChg()? (k===P[0]||k===P[1]) : Y[k]===S.y;
+  R.html(head+`<p class="big">${big}</p><dl class="stats">${isChg()?`<dt>${Y[P[0]]} → ${Y[P[1]]}년</dt><dd>${pct(ser[P[0]])} → ${pct(ser[P[1]])}</dd>`:''}${rows}</dl>
+    <div class="spark" role="img" aria-label="연도별 ${VN[S.v]}">${ser.map((x,k)=>`<i style="height:${Math.max(2,(x||0)/mx*100)}%;background:${on(k)?IL(.8):IL(.35)}" title="${Y[k]}년 ${pct(x)}"></i>`).join('')}</div>
     <div class="sparkx">${Y.map((y,k)=>`<span>${y} ${pct(ser[k])}</span>`).join('')}</div>
     <p class="how">네 지표는 ${Y[yi]}년 값이에요. 막대는 ${VN[S.v]}의 연도별 변화예요.</p>`); }
 let hov=-1; const show=()=>{ const i= hov>=0? hov : S.pin; if(i>=0) dong(i); else summary(); };
@@ -217,11 +225,12 @@ dongs.on("pointerenter",(e,d)=>{ if(d.i<0) return; hov=d.i; hovP.attr("d",path(d
      .on("click",(e,d)=>{ if(d.i<0) return; S.pin= S.pin===d.i? -1 : d.i; pinP.attr("d",S.pin>=0?path(d):null); show(); });
 // ---------- 조작
 d3.select("#var").selectAll("button").data(VARS).join("button").html(d=>`${d.n}<small>${d.s}</small>`).on("click",(e,d)=>{ S.v=d.k; draw(); });
-d3.select("#years").selectAll("button").data(Y.concat(['chg'])).join("button").text(d=>d==='chg'?`${String(Y[0]).slice(2)}→${String(Y[NY-1]).slice(2)}`:d)
-  .attr("aria-label",d=>d==='chg'?`${Y[0]}년에서 ${Y[NY-1]}년까지의 변화`:null).on("click",(e,d)=>{ S.y=d; draw(); });
+d3.select("#years").selectAll("button").data(Y).join("button").text(d=>d).on("click",(e,d)=>{ S.y=d; draw(); });
+d3.select("#pers").selectAll("button").data(PER.map(pid)).join("button").text(d=>d.replace('-','–'))
+  .attr("aria-label",d=>`${d.split('-')[0]}년에서 ${d.split('-')[1]}년까지의 변화`).on("click",(e,d)=>{ S.y=d; draw(); });
 const PROV=Object.entries(D.src).filter(([y,s])=>s.includes('임시')).map(([y])=>+y);
-function buttons(){ d3.selectAll("#var button").attr("aria-pressed",d=>String(d.k===S.v)); d3.selectAll("#years button").attr("aria-pressed",d=>String(d===S.y));
-  const t=[]; if(isChg()) t.push(`${Y[NY-1]}년 값 − ${Y[0]}년 값이에요(%p).`);
+function buttons(){ d3.selectAll("#var button").attr("aria-pressed",d=>String(d.k===S.v)); d3.selectAll("#years button,#pers button").attr("aria-pressed",d=>String(d===S.y));
+  const t=[]; if(isChg()) t.push(`${Y[per()[1]]}년 값 − ${Y[per()[0]]}년 값이에요(%p).`);
   if(PROV.length&&(isChg()||PROV.includes(S.y))) t.push(`${PROV.join('·')}년 값은 임시예요(그 해 경계 자료를 2025년 경계로 옮긴 값).`);
   d3.select("#note").text(t.join(' ')); }
 d3.selectAll(".views button").on("click",function(){ const v=this.dataset.v; if(v==='all') svg.transition().duration(reduce?0:650).call(zoom.transform,d3.zoomIdentity); else toBounds(boxB(VIEW[v]),650); });
