@@ -135,17 +135,19 @@ const pct=(v,k=S.v)=> v==null? '—' : v.toFixed(k.startsWith('shr2')?3:1)+'%';
 const pp=v=> (v>0?'+':v<0?'−':'')+Math.abs(v).toFixed(dec())+'%p';
 const fmt=v=> isChg()? pp(v) : pct(v);
 const nice=v=>{ if(v<=0) return 0; const p=Math.pow(10,Math.floor(Math.log10(v))-1); return +(Math.round(v/p)*p).toPrecision(2); };
-// ---------- 색: 한 해 값은 Viridis(노랑 → 보라), 세 연도를 모은 분위수라 연도가 달라도 같은 기준. 변화는 주황(감소) → 흰색 → 보라(증가)
-// 색 단계 수: 기본 9단계, 주소에 #n=7 또는 #n=11 을 붙이면 바꿀 수 있어요. 다른 색 묶음은 #p=이름 (green, ylgnbu, pubu, rdpu, econ).
+// ---------- 색: 한 해 값은 YlGnBu(연노랑 → 청록 → 남색), 세 연도를 모은 분위수라 연도가 달라도 같은 기준. 변화는 마룬(감소) → 미색 → 청록(증가)
+// 색 단계 수: 기본 9단계, 주소에 #n=7 또는 #n=11 을 붙이면 바꿀 수 있어요. 다른 색 묶음은 #p=이름 (viridis, green, ylgnbu, pubu, rdpu, econ).
+const ECD=d3.interpolateRgbBasis(["#90353B","#C0807F","#E8CFCB","#F2F2EE","#BDD5D0","#6E9E95","#2D6D66"]);
 const PALS={
+  main:   [d3.interpolateYlGnBu, ECD],
   viridis:[t=>d3.interpolateViridis(1-t), t=>d3.interpolatePuOr(1-t)],
   green:  [d3.interpolateRgbBasis(["#E9F1D4","#CFE0B5","#93C393","#4E9F7F","#1F7A6B","#0B5C55","#063A36"]), d3.interpolateRdYlGn],
   ylgnbu: [d3.interpolateYlGnBu, d3.interpolateBrBG],
   pubu:   [d3.interpolatePuBu, d3.interpolateRdBu],
   rdpu:   [d3.interpolateRdPu, t=>d3.interpolatePiYG(1-t)],
-  econ:   [d3.interpolateRgbBasis(["#E6EEF4","#C1D7E6","#82C0E9","#4FA3CF","#008BBC","#3E647D","#1A476F"]), d3.interpolateRgbBasis(["#90353B","#C0807F","#E8CFCB","#F2F2EE","#BDD5D0","#6E9E95","#2D6D66"])]};
+  econ:   [d3.interpolateRgbBasis(["#E6EEF4","#C1D7E6","#82C0E9","#4FA3CF","#008BBC","#3E647D","#1A476F"]), ECD]};
 const HP=new URLSearchParams(location.hash.slice(1)), PK=HP.get('p'), NK=[7,9,11].includes(+HP.get('n'))? +HP.get('n') : 9;
-const [IL,ID]=PALS[PK]||PALS.viridis, PAL=d3.quantize(IL,NK);
+const [IL,ID]=PALS[PK]||PALS.main, PAL=d3.quantize(IL,NK);
 let BR=[],COLS=[];
 function scale(){ const a=[];
   if(isChg()){ for(let i=0;i<N;i++){ const d=cur(i); if(d!=null&&d!==0) a.push(Math.abs(d)); } a.sort((x,y)=>x-y);
@@ -190,7 +192,7 @@ const boxB=b=>{ const [x0,y0]=proj(tm(...b[0])), [x1,y1]=proj(tm(...b[1])); retu
 new ResizeObserver(size).observe(svg.node()); size();
 // ---------- 그리기
 function draw(){ scale(); dongs.attr("fill",d=>d.i<0?'var(--out)':fill(d.i)); legend(); buttons(); show();
-  document.getElementById('cur').textContent=`${VN[S.v]} · ${yname()}`; history.replaceState(null,"",`#v=${S.v}&y=${S.y}${PK&&PALS[PK]?"&p="+PK:""}${NK!==9?"&n="+NK:""}`); }
+  document.getElementById('cur').textContent=`${VN[S.v]} · ${yname()}`; history.replaceState(null,"",`#v=${S.v}&y=${S.y}${PK&&PALS[PK]&&PK!=="main"?"&p="+PK:""}${NK!==9?"&n="+NK:""}`); }
 const yname=()=> isChg()? `${Y[per()[0]]}→${Y[per()[1]]}년 변화` : S.y+'년';
 function legend(){ const L=d3.select("#legend").html(""), n=COLS.length, tk=[""].concat(BR.map(b=>(isChg()&&b>0?'+':b<0?'−':'')+(+Math.abs(b).toPrecision(2))));
   L.append("div").attr("class","bar").style("grid-template-columns",`repeat(${n},1fr)`).selectAll("span").data(COLS).join("span").style("background",c=>c);
