@@ -27,7 +27,7 @@ body{background:var(--sea);color:var(--ink);overflow:hidden;position:relative}
 #map{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 .dong{stroke:none;cursor:pointer}
 .lvl{fill:none;vector-effect:non-scaling-stroke;stroke-linejoin:round;stroke-linecap:round;pointer-events:none}
-#dongL{stroke:var(--line);stroke-width:.6px}#sggL{stroke:var(--sgg);stroke-width:.9px}#sidoC{stroke:var(--casing);stroke-width:3px}#sidoL{stroke:var(--sido);stroke-width:1.4px}
+#dongL{stroke:#FFFFFF;stroke-width:.45px}#sggL{stroke:#FFFFFF;stroke-width:1.3px}#sidoC{display:none}#sidoL{stroke:#FFFFFF;stroke-width:2.6px}
 #labs text{fill:var(--ink);stroke:var(--halo);stroke-width:3px;stroke-linejoin:round;paint-order:stroke;pointer-events:none;text-anchor:middle;dominant-baseline:central;font-family:inherit}
 #labs .t0{font-size:14px;font-weight:600;letter-spacing:.02em}#labs .t1{font-size:12px;font-weight:500}#labs .t2{font-size:11px;font-weight:400}
 .chk{display:flex;align-items:center;gap:6px;font-size:.76rem;color:var(--ink);margin-top:8px;cursor:pointer}.chk input{margin:0;width:15px;height:15px;accent-color:#1B2A31;cursor:pointer}.chk small{color:var(--muted);font-size:.68rem}
@@ -102,7 +102,7 @@ button:focus-visible,#q:focus-visible{outline:2px solid #C0622D;outline-offset:1
     <div class="views" role="group" aria-label="보기 범위">
       <button data-v="all">전국</button><button data-v="metro">수도권</button><button data-v="busan">부산·울산</button><button data-v="daegu">대구</button><button data-v="daejeon">대전·세종</button><button data-v="gwangju">광주·제주</button>
     </div>
-    <label class="chk"><input type="checkbox" id="labon" checked> 지명 표시 <small>멀리서는 시도, 확대하면 시군구 · 읍면동</small></label>
+    <label class="chk"><input type="checkbox" id="labon" checked> 지명 표시 <small>멀리서는 시도, 확대하면 시군구</small></label>
   </div>
   <div id="legend"></div>
 </section>
@@ -196,24 +196,23 @@ function tm(lon,lat){ const a=6378137,f=1/298.257222101,e2=f*(2-f),k0=0.9996,l0=
   const M=x=>a*((1-e2/4-3*e2*e2/64)*x-(3*e2/8+3*e2*e2/32)*Math.sin(2*x)+(15*e2*e2/256)*Math.sin(4*x));
   return [1e6+k0*n*(A+(1-t+c)*A**3/6), 2e6+k0*(M(ph)-M(p0)+n*Math.tan(ph)*(A*A/2+(5-t+9*c)*A**4/24))]; }
 const boxB=b=>{ const [x0,y0]=proj(tm(...b[0])), [x1,y1]=proj(tm(...b[1])); return [[Math.min(x0,x1),Math.min(y0,y1)],[Math.max(x0,x1),Math.max(y0,y1)]]; };
-// ---------- 지명: 멀리서는 시도, 확대하면 시군구, 더 확대하면 읍면동 (겹치는 이름은 큰 곳부터 남겨요)
+// ---------- 지명: 멀리서는 시도, 확대하면 시군구 (겹치는 이름은 큰 곳부터 남겨요)
 const SIDO_NM={'11':'서울','21':'부산','22':'대구','23':'인천','24':'광주','25':'대전','26':'울산','29':'세종','31':'경기','32':'강원','33':'충북','34':'충남','35':'전북','36':'전남','37':'경북','38':'경남','39':'제주'};
 const SIDO_LL={'11':[126.98,37.56],'21':[129.05,35.19],'22':[128.6,35.86],'23':[126.64,37.46],'24':[126.85,35.15],'25':[127.39,36.34],'26':[129.26,35.55],'29':[127.26,36.58],'31':[127.35,37.2],'32':[128.3,37.7],'33':[127.7,36.76],'34':[126.85,36.5],'35':[127.15,35.72],'36':[126.95,34.85],'37':[128.75,36.36],'38':[128.25,35.3],'39':[126.55,33.38]};
-const K_SGG=2.6, K_DONG=20;
+const K_SGG=3.5;   // 이 배율부터 시도 대신 시군구 이름 (읍면동 이름은 표시하지 않아요)
 const SGG=d3.groups(obj.geometries,o=>String(o.properties.ADM_CD).slice(0,5)).map(([c,gs])=>({c,geo:topojson.merge(BND,gs),
   name:(D.g[ix.get(String(gs[0].properties.ADM_CD))]||'').split(' ').pop()}));
-const LAB={0:[],1:[],2:[]}, PL=new URLSearchParams(location.hash.slice(1)).get('l');
+const LAB={0:[],1:[]}, PL=new URLSearchParams(location.hash.slice(1)).get('l');
 let labOn=PL!=='0'; document.getElementById('labon').checked=labOn;
 function bigPart(geo){ const ps=geo.type==='MultiPolygon'? geo.coordinates.map(c=>({type:'Polygon',coordinates:c})) : [geo];
   let best=null,ba=-1; for(const q of ps){ const a=path.area(q); if(a>ba){ ba=a; best=q; } } return [path.centroid(best), ba]; }
 function labAnchors(){
   LAB[0]=Object.entries(SIDO_LL).map(([c,ll])=>({id:'s'+c,t:SIDO_NM[c],p:proj(tm(...ll)),a:1e9}));
-  LAB[1]=SGG.map(o=>{ const [p,a]=bigPart(o.geo); return {id:'g'+o.c,t:o.name,p,a}; }).sort((x,y)=>y.a-x.a);
-  LAB[2]=FC.features.filter(d=>d.i>=0).map(d=>{ const [p,a]=bigPart(d.geometry); return {id:'d'+d.i,t:D.n[d.i],p,a}; }).sort((x,y)=>y.a-x.a); }
+  LAB[1]=SGG.map(o=>{ const [p,a]=bigPart(o.geo); return {id:'g'+o.c,t:o.name,p,a}; }).sort((x,y)=>y.a-x.a); }
 let labRaf=0; const labSoon=()=>{ if(!labRaf) labRaf=requestAnimationFrame(()=>{ labRaf=0; labels(); }); };
 function labels(){
   if(!labOn){ labG.selectAll("text").remove(); return; }
-  const k=ZT.k, lv= k<K_SGG? 0 : k<K_DONG? 1 : 2, fs=[14,12,11][lv];
+  const k=ZT.k, lv= k<K_SGG? 0 : 1, fs=[14,12][lv];
   const hide=['head','read'].map(id=>document.getElementById(id).getBoundingClientRect()), sv=svg.node().getBoundingClientRect();
   const placed=[], out=[], m=3;
   for(const L of LAB[lv]){ const [x,y]=ZT.apply(L.p), w=L.t.length*fs*(lv===0?1.05:.98)+6, h=fs+4;
@@ -233,7 +232,7 @@ function legend(){ const L=d3.select("#legend").html(""), n=COLS.length, tk=[""]
   L.append("div").attr("class","bar").style("grid-template-columns",`repeat(${n},1fr)`).selectAll("span").data(COLS).join("span").style("background",c=>c);
   L.append("div").attr("class","ticks").style("grid-template-columns",`repeat(${n},1fr)`).selectAll("span").data(tk).join("span").text(t=>t);
   const unit= isChg()? `${yname()}(%p)` : (is2()? '전국 대비 비중(%)' : '30세 이상 인구 중 비중(%)');
-  L.append("div").attr("class","keys").html(`<span>${unit}</span><span><i class="sw" style="background:var(--out)"></i>자료 없음</span><span><i class="ln" style="border-top:1.4px solid var(--sido)"></i>시도</span><span><i class="ln" style="border-top:1px solid var(--sgg)"></i>시군구</span>`); }
+  L.append("div").attr("class","keys").html(`<span>${unit}</span><span><i class="sw" style="background:var(--out)"></i>자료 없음</span><span>흰 선: 굵은 순서로 시도 · 시군구 · 읍면동</span>`); }
 function summary(){ const R=d3.select("#readc"), vs=[]; let best=-1,bv=-Infinity,inc=0,dec_=0;
   for(let i=0;i<N;i++){ const v=cur(i); if(v==null) continue; vs.push(v); if(v>bv){ bv=v; best=i; } if(v>0) inc++; else if(v<0) dec_++; }
   vs.sort((a,b)=>a-b); const med=vs.length? vs[Math.floor(vs.length/2)] : 0, nat=y=>D.nat[String(y)][S.v];
